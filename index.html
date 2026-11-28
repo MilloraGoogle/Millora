@@ -698,6 +698,31 @@ function displayMillbucks(balance){
 
 async function loadMillbucks(user){
  if(!user){
+  millbucksPanel.hidden=false;
+  displayMillbucks(0);
+  millbucksCodeInput.value="";
+  millbucksStatus.textContent="Log in to redeem a code and access your wallet.";
+  return;
+ }
+
+ millbucksPanel.hidden=false;
+ millbucksStatus.textContent="Loading your wallet...";
+
+ const {data,error}=await supabase
+  .from("millbucks_wallets")
+  .select("balance")
+  .eq("user_id",user.id)
+  .maybeSingle();
+
+ if(error){
+  millbucksStatus.textContent="Couldn't load wallet: "+error.message;
+  return;
+ }
+
+ displayMillbucks(data?.balance??0);
+ millbucksStatus.textContent="Your Millbucks wallet is ready.";
+}
+ if(!user){
   millbucksPanel.hidden=true;
   displayMillbucks(0);
   millbucksCodeInput.value="";
