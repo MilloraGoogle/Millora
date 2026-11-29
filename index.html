@@ -721,6 +721,12 @@ async function loadMillbucks(user){
 
  displayMillbucks(data?.balance??0);
  millbucksStatus.textContent="Your Millbucks wallet is ready.";
+ if(!user){
+  millbucksPanel.hidden=true;
+  displayMillbucks(0);
+  millbucksCodeInput.value="";
+  return;
+}
 }
  if(!user){
   millbucksPanel.hidden=true;
