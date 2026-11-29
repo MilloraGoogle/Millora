@@ -7,9 +7,13 @@
 <style>
 #millbucksPanel{margin:18px 0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
 #millbucksBalance{color:#e6b800;font-size:25px;font-weight:800;margin:0 0 12px}
-#millbucksControls{display:flex;gap:8px;flex-wrap:wrap}
-#millbucksControls input{flex:1;min-width:180px;margin:0}
+#millbucksControls,#giftMillbucksControls{display:flex;gap:8px;flex-wrap:wrap}
+#millbucksControls input,#giftMillbucksControls input{flex:1;min-width:140px;margin:0}
 #redeemMillbucksButton{background:#e6b800;color:#202124;font-weight:bold}
+#giftMillbucksButton{background:var(--accent);color:white}
+#giftMillbucksSection{margin-top:18px;padding-top:15px;border-top:1px solid var(--border)}
+#giftMillbucksSection h3{margin-top:0}
+#giftMillbucksStatus{color:var(--muted);font-size:13px}
 #millbucksStatus{color:var(--muted);font-size:13px;margin-bottom:0}
 :root{--bg:#fff;--text:#202124;--muted:#70757a;--surface:#f3f4f8;--border:#e2e3ea;--accent:#8064e9}
 body.dark{--bg:#171821;--text:#f2f1f7;--muted:#aaa8b5;--surface:#252633;--border:#3b3c4b;--accent:#a18aff}
@@ -143,7 +147,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:40px 18px}
 <h2 id="accountHeading">Your Millora account</h2><p id="accountDescription">Create an account or log in.</p>
 <div id="millbucksPanel" hidden><p id="millbucksBalance">YOUR MB: 0 MB</p><h3>Redeem Millbucks Code</h3>
 <div id="millbucksControls"><input id="millbucksCodeInput" placeholder="Enter your secret code..." autocomplete="off"><button id="redeemMillbucksButton" type="button">Redeem Code</button></div>
-<p id="millbucksStatus" aria-live="polite">Your Millbucks wallet is ready.</p></div>
+<p id="millbucksStatus" aria-live="polite">Your Millbucks wallet is ready.</p>
+<div id="giftMillbucksSection">
+<h3>Gift Millbucks</h3>
+<p class="profile-meta">Send MB to anyone using their Millora username.</p>
+<div id="giftMillbucksControls">
+<input id="giftMillbucksUsername" placeholder="Recipient username" maxlength="20" autocomplete="off">
+<input id="giftMillbucksAmount" type="number" placeholder="Amount of MB" min="1" step="1">
+<button id="giftMillbucksButton" type="button">Gift MB</button>
+</div>
+<p id="giftMillbucksStatus" aria-live="polite">Ready to send a gift!</p>
+</div></div>
 <div id="authFields"><label>Email</label><input id="email" type="email" placeholder="Your email"><label>Password</label><input id="password" type="password" placeholder="At least 6 characters">
 <div class="actions"><button class="primary" id="signupButton">Sign up</button><button class="secondary" id="loginButton">Log in</button></div></div>
 <div id="profileArea" hidden>
@@ -235,12 +249,33 @@ const supabase=createClient(SUPABASE_URL,SUPABASE_KEY);
 window.callMilloraAI=async function(prompt){const {data:sessionData,error:sessionError}=await supabase.auth.getSession();if(sessionError)throw sessionError;const session=sessionData.session;if(!session)throw new Error("Please log in first.");const {data,error}=await supabase.functions.invoke("bright-worker",{body:{prompt},headers:{Authorization:`Bearer ${session.access_token}`}});if(error)throw error;if(!data||!data.html)throw new Error(data?.error||"Millora AI returned no HTML.");return data.html};
 let activeUser=null;
 
-/* MILLBUCKS WALLET — corrected duplicate/orphaned code */
+/* MILLBUCKS WALLET */
 const millbucksPanel=$("millbucksPanel"),millbucksBalance=$("millbucksBalance"),millbucksCodeInput=$("millbucksCodeInput"),redeemMillbucksButton=$("redeemMillbucksButton"),millbucksStatus=$("millbucksStatus");
 function displayMillbucks(balance){const amount=Number(balance)||0;millbucksBalance.textContent="YOUR MB: "+amount.toLocaleString()+" MB"}
 async function loadMillbucks(user){millbucksPanel.hidden=false;if(!user){displayMillbucks(0);millbucksCodeInput.value="";millbucksStatus.textContent="Log in to redeem a code and access your wallet.";return}millbucksStatus.textContent="Loading your wallet...";const {data,error}=await supabase.from("millbucks_wallets").select("balance").eq("user_id",user.id).maybeSingle();if(error){millbucksStatus.textContent="Couldn't load wallet: "+error.message;return}displayMillbucks(data?.balance??0);millbucksStatus.textContent="Your Millbucks wallet is ready."}
 redeemMillbucksButton.onclick=async()=>{if(!activeUser){millbucksStatus.textContent="Please log in first.";return}const code=millbucksCodeInput.value.trim();if(!code){millbucksStatus.textContent="Enter a redemption code first.";return}redeemMillbucksButton.disabled=true;millbucksStatus.textContent="Redeeming code...";try{const {data,error}=await supabase.rpc("redeem_millbucks_code",{p_code:code});if(error)throw error;displayMillbucks(data);millbucksCodeInput.value="";millbucksStatus.textContent="Code redeemed successfully! You received 999,000,000 MB!"}catch(error){millbucksStatus.textContent=error.message||"Couldn't redeem code."}finally{redeemMillbucksButton.disabled=false}};
 millbucksCodeInput.addEventListener("keydown",e=>{if(e.key==="Enter")redeemMillbucksButton.click()});
+
+/* MILLBUCKS GIFTING */
+const giftMillbucksButton=$("giftMillbucksButton"),giftMillbucksUsername=$("giftMillbucksUsername"),giftMillbucksAmount=$("giftMillbucksAmount"),giftMillbucksStatus=$("giftMillbucksStatus");
+giftMillbucksButton.onclick=async()=>{
+ if(!activeUser){giftMillbucksStatus.textContent="Please log in first.";return}
+ const username=giftMillbucksUsername.value.trim().replace(/^@/,"");
+ const amount=Number(giftMillbucksAmount.value);
+ if(!username){giftMillbucksStatus.textContent="Enter a username.";return}
+ if(!Number.isSafeInteger(amount)||amount<=0){giftMillbucksStatus.textContent="Enter a valid positive whole number.";return}
+ giftMillbucksButton.disabled=true;giftMillbucksStatus.textContent="Sending your gift...";
+ try{
+  const {error}=await supabase.rpc("gift_millbucks",{p_username:username,p_amount:amount});
+  if(error)throw error;
+  giftMillbucksUsername.value="";giftMillbucksAmount.value="";
+  await loadMillbucks(activeUser);
+  giftMillbucksStatus.textContent="Successfully gifted "+amount.toLocaleString()+" MB to @"+username+"!";
+ }catch(error){giftMillbucksStatus.textContent="Gift failed: "+error.message}
+ finally{giftMillbucksButton.disabled=false}
+};
+giftMillbucksAmount.addEventListener("keydown",e=>{if(e.key==="Enter")giftMillbucksButton.click()});
+giftMillbucksUsername.addEventListener("keydown",e=>{if(e.key==="Enter")giftMillbucksButton.click()});
 console.log("Millora logged-in user:",activeUser?.id);
 
 function renderProfile(profile){
